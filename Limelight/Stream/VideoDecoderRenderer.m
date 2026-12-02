@@ -65,6 +65,21 @@ void MoonshineSetFrameSink(MoonshineFrameSink sink) {
     // respects the PAR encoded in the SPS which causes our computed video-relative
     // touch location to be wrong in StreamView if the aspect ratio of the host
     // desktop doesn't match the aspect ratio of the stream.
+#if TARGET_OS_OSX
+    // macOS: the app's layout() override doesn't reliably re-run after this
+    // layer is added (unlike iOS which resets the frame every view update), so
+    // the manual sizing below would stick with a stale bounds and crop. Instead
+    // let the layer fill the view and autoresize with it, using ResizeAspect to
+    // letterbox — no dependency on a later layout pass.
+    displayLayer.frame = _view.bounds;
+    displayLayer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    displayLayer.videoGravity = AVLayerVideoGravityResizeAspect;
+#else
+    // Ensure the AVSampleBufferDisplayLayer is sized to preserve the aspect ratio
+    // of the video stream. We used to use AVLayerVideoGravityResizeAspect, but that
+    // respects the PAR encoded in the SPS which causes our computed video-relative
+    // touch location to be wrong in StreamView if the aspect ratio of the host
+    // desktop doesn't match the aspect ratio of the stream.
     CGSize videoSize;
     if (_view.bounds.size.width > _view.bounds.size.height * _streamAspectRatio) {
         videoSize = CGSizeMake(_view.bounds.size.height * _streamAspectRatio, _view.bounds.size.height);
@@ -74,6 +89,7 @@ void MoonshineSetFrameSink(MoonshineFrameSink sink) {
     displayLayer.position = CGPointMake(CGRectGetMidX(_view.bounds), CGRectGetMidY(_view.bounds));
     displayLayer.bounds = CGRectMake(0, 0, videoSize.width, videoSize.height);
     displayLayer.videoGravity = AVLayerVideoGravityResize;
+#endif
 
     // Hide the layer until we get an IDR frame. This ensures we
     // can see the loading progress label as the stream is starting.
@@ -86,6 +102,10 @@ void MoonshineSetFrameSink(MoonshineFrameSink sink) {
     else {
         [_view.layer addSublayer:displayLayer];
     }
+#if TARGET_OS_OSX
+    // force a layout pass so the render view re-fits the freshly added layer
+    _view.needsLayout = YES;
+#endif
     
     if (formatDesc != nil) {
         CFRelease(formatDesc);
@@ -151,9 +171,14 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit);
             // Battery saver, accessibility settings, or device thermals can cause the actual
             // refresh rate of the display to drop below the physical maximum.
             if (displayRefreshRate >= frameRate * 0.9f) {
-                // Keep up to 2 pending frames to smooth out gaps due to
-                // network jitter at the cost of up to 2 frames of latency
-                if (LiGetPendingVideoFrames() <= 2) {
+                // Keep N pending frames to smooth out gaps due to network jitter,
+                // at the cost of N frames of latency. Depth is live-tunable via
+                // the moonshinePacingFrames global (UI slider) so the user can
+                // dial the smoothness/latency tradeoff during a stream.
+                extern int moonshinePacingFrames;
+                int depth = moonshinePacingFrames;
+                if (depth < 1) depth = 1;
+                if (LiGetPendingVideoFrames() <= depth) {
                     break;
                 }
             }

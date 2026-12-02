@@ -21,6 +21,7 @@ extern void moonshineConnectionTeardownComplete(void);
 
 #include "Limelight.h"
 #include "opus_multistream.h"
+#include "MoonshineFrameMeta.h"   // Moonshine: per-frame plugin metadata
 
 extern float moonshineStreamVolume;
 
@@ -187,6 +188,11 @@ int DrSubmitDecodeUnit(PDECODE_UNIT decodeUnit)
 
         entry = entry->next;
     }
+
+    // Moonshine: lift any per-frame plugin metadata (SEI / OBU_METADATA) out of
+    // this frame before it is handed to the decoder. Riding inside the picture
+    // is what keeps overlays in step with what is actually on screen.
+    MoonshineHandleFrameData(data, (uint32_t)offset);
 
     // This function will take our picture data buffer
     return [renderer submitDecodeBuffer:data
