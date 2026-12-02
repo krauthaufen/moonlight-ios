@@ -24,6 +24,8 @@ typedef enum {
 #define PRFX_ERROR @"<ERROR>"
 
 void Log(LogLevel level, NSString* fmt, ...);
+// Moonshine: receives warnings and errors as well (e.g. forwarded to the host's log)
+extern void (^ _Nullable MoonshineLogSink)(NSString * _Nonnull message);
 void LogTag(LogLevel level, NSString* tag, NSString* fmt, ...);
 
 #endif

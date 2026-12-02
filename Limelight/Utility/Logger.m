@@ -26,6 +26,8 @@ void LogTag(LogLevel level, NSString* tag, NSString* fmt, ...) {
     va_end(args);
 }
 
+void (^MoonshineLogSink)(NSString *message) = nil;
+
 void LogTagv(LogLevel level, NSString* tag, NSString* fmt, va_list args) {
     NSString* levelPrefix = @"";
     
@@ -56,6 +58,13 @@ void LogTagv(LogLevel level, NSString* tag, NSString* fmt, va_list args) {
         prefixedString = [NSString stringWithFormat:@"%@ (%@) %@", levelPrefix, tag, fmt];
     } else {
         prefixedString = [NSString stringWithFormat:@"%@ %@", levelPrefix, fmt];
+    }
+    if (level >= LOG_W && MoonshineLogSink) {
+        va_list copy;
+        va_copy(copy, args);
+        NSString* line = [[NSString alloc] initWithFormat:prefixedString arguments:copy];
+        va_end(copy);
+        MoonshineLogSink(line);
     }
     NSLogv(prefixedString, args);
 }
